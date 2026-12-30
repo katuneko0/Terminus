@@ -17,6 +17,17 @@ static const uint64_t kBulkSessionLimitMilliseconds =
 static const size_t kObservedWriteBufferLimit = 1U << 20;
 #endif
 
+
+// Build against an iOS 26 SDK: HOST_VM_INFO64 grew to 0x1a0 bytes /
+// 0x68 words in the iOS 27 SDK. The buffer is only used as opaque
+// copyout storage, so pin the iOS 27 size explicitly.
+#if __IPHONE_OS_VERSION_MAX_ALLOWED < 270000
+#undef HOST_VM_INFO64_COUNT
+#define HOST_VM_INFO64_COUNT 0x68
+typedef struct { uint32_t words[0x68]; } KRWVMStatistics64_27;
+#define vm_statistics64_data_t KRWVMStatistics64_27
+#endif
+
 _Static_assert(HOST_VM_INFO64_COUNT == 0x68,
                "24B156 HOST_VM_INFO64 count changed");
 
