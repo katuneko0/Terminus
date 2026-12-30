@@ -1,0 +1,73 @@
+name: Build IPAs (macOS)
+
+on:
+  push:
+    branches:
+      - beta2-demo-ipad
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Terminus
+        run: >-
+          xcodebuild
+          -project Terminus.xcodeproj
+          -scheme Terminus
+          -configuration Release
+          -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/Terminus"
+          CODE_SIGNING_ALLOWED=NO
+          clean build
+
+      - name: Build Demo
+        run: >-
+          xcodebuild
+          -project demo/Demo.xcodeproj
+          -scheme Demo
+          -configuration Release
+          -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath "$RUNNER_TEMP/Demo"
+          CODE_SIGNING_ALLOWED=NO
+          clean build
+
+      - name: Package unsigned IPAs
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+
+          mkdir -p "$RUNNER_TEMP/TerminusIPA/Payload"
+          cp -R "$RUNNER_TEMP/Terminus/Build/Products/Release-iphoneos/Terminus.app" \
+            "$RUNNER_TEMP/TerminusIPA/Payload/"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/TerminusIPA/Payload" artifacts/Terminus.ipa
+
+          DEMO_APP="$RUNNER_TEMP/Demo/Build/Products/Release-iphoneos/Demo.app"
+          # The Demo project bundles only 7 of the 12 model templates;
+          # add the missing ones so subtype 6/9/13 plans can load.
+          for t in read_h13_template.hwx read_s6_template.hwx \
+                   read_s9_template.hwx zero_s6_template.hwx \
+                   zero_s9_template.hwx; do
+            cp "resources/$t" "$DEMO_APP/"
+          done
+          mkdir -p "$RUNNER_TEMP/DemoIPA/Payload"
+          cp -R "$DEMO_APP" "$RUNNER_TEMP/DemoIPA/Payload/"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/DemoIPA/Payload" artifacts/Demo.ipa
+
+          ls -lh artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipas
+          path: artifacts/*.ipa
